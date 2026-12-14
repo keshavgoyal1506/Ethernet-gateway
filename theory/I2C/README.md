@@ -47,3 +47,36 @@ I2C is designed for short distances. It is widely used with temperature, pressur
 ## I2C Bus Diagram
 
 ![I2C bus](images/i2c.png)
+
+## The Two Lines in Detail
+
+The controller generates the clock on the SCL line, and every device uses this clock to read the data at the correct moment. The SDA line carries data in both directions. The device that is sending data is called the transmitter, and the device that is reading it is called the receiver. When the controller reads from a sensor, the sensor is the transmitter and the controller is the receiver.
+
+## Why a Normal Output Cannot Be Used
+
+A normal digital output, called a push-pull output, can drive a wire either HIGH or LOW. This causes a problem when many devices share one wire. If one device drives the line HIGH while another drives it LOW, a short circuit is created between the supply and ground, which can damage the devices.
+
+## Open-Drain Output
+
+I2C solves this problem with open-drain outputs. An open-drain output can do only two things: it can pull the line LOW by connecting it to ground, or it can release the line. No device ever drives the line HIGH.
+
+## Pull-up Resistors
+
+Each line is connected to the supply voltage (Vdd) through a resistor called a pull-up resistor. When all devices release the line, this resistor pulls it HIGH. Both SDA and SCL need a pull-up resistor, and the bus does not work without them.
+
+![Open-drain outputs sharing one I2C line](images/I2C_OpenDrain.png)
+
+## Wired-AND Behaviour
+
+The line stays HIGH only when every device releases it. If even one device pulls it LOW, the whole line becomes LOW. This is called wired-AND behaviour.
+
+| Device A | Device B | Line |
+|---|---|---|
+| Released | Released | HIGH (1) |
+| Pulls low | Released | LOW (0) |
+| Released | Pulls low | LOW (0) |
+| Pulls low | Pulls low | LOW (0) |
+
+## Effects of This Design
+
+Open-drain outputs allow many devices to share the same lines safely. They also make acknowledgement, clock stretching and arbitration possible, which will be explained later. The disadvantage is that the line rises slowly, because it is charged through the resistor. This limits the maximum speed of the bus.
