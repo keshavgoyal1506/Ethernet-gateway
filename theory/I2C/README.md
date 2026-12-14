@@ -35,7 +35,7 @@ I2C supports several speeds. Standard mode and Fast mode are the most commonly u
 | Standard | 100 kbit/s |
 | Fast | 400 kbit/s |
 | Fast-mode Plus | 1 Mbit/s |
-| High-speed | 3.4 Mbit/s |
+| High-speed | 3.4 Mbit/s | 
 | Ultra-fast | 5 Mbit/s |
 
 Ultra-fast mode can only send data from the controller to the target.
