@@ -46,4 +46,4 @@ I2C is designed for short distances. It is widely used with temperature, pressur
 
 ## I2C Bus Diagram
 
-![I2C bus](images/I2C_Overview.png)
+![I2C bus](images/i2c.png)
