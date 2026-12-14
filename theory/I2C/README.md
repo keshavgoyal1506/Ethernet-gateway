@@ -43,3 +43,7 @@ Ultra-fast mode can only send data from the controller to the target.
 ## Applications
 
 I2C is designed for short distances. It is widely used with temperature, pressure and motion sensors, EEPROM memory, real-time clocks, small displays, data converters and power management chips.
+
+## I2C Bus Diagram
+
+![I2C bus](images/I2C_Overview.png)
