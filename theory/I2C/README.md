@@ -80,3 +80,29 @@ The line stays HIGH only when every device releases it. If even one device pulls
 ## Effects of This Design
 
 Open-drain outputs allow many devices to share the same lines safely. They also make acknowledgement, clock stretching and arbitration possible, which will be explained later. The disadvantage is that the line rises slowly, because it is charged through the resistor. This limits the maximum speed of the bus.
+
+## Bus Idle State
+
+When no device is using the bus, both SDA and SCL are HIGH. This is called the idle state.
+
+## START and STOP Conditions
+
+Every communication begins with a START condition and ends with a STOP condition, and only the controller creates them. A START condition occurs when SDA changes from HIGH to LOW while SCL is HIGH. A STOP condition occurs when SDA changes from LOW to HIGH while SCL is HIGH.
+
+## Data Transfer Rule
+
+SDA may change only while SCL is LOW. While SCL is HIGH, SDA must remain stable because the receiver reads the bit during this time. START and STOP are the only exceptions to this rule.
+
+## Byte Format
+
+Data is transferred one byte at a time, and the most significant bit (MSB) is sent first. Each byte needs nine clock pulses. Eight pulses carry the data bits, and the ninth pulse is used for the acknowledgement.
+
+## ACK and NACK
+
+Before the ninth clock pulse, the sender releases the SDA line. If the receiver pulls SDA LOW, it is called an acknowledge (ACK), which means the byte was received. If SDA stays HIGH, it is called a not acknowledge (NACK).
+
+A NACK after the address byte means that no device has that address or that the device is busy. During a write, a target sends a NACK when it cannot accept more data. During a read, the controller sends a NACK after the last byte to tell the target to stop sending.
+
+![I2C START, address byte, ACK and STOP](images/I2C_Byte.png)
+
+The diagram shows the controller sending the address 0x68 with the write bit, followed by an ACK from the target.
