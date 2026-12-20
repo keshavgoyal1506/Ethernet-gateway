@@ -106,3 +106,53 @@ A NACK after the address byte means that no device has that address or that the 
 ![I2C START, address byte, ACK and STOP](images/I2C_Byte.png)
 
 The diagram shows the controller sending the address 0x68 with the write bit, followed by an ACK from the target.
+
+## Address Byte
+
+After the START condition, the controller sends one byte that selects the target and tells it what will happen next. The first seven bits are the address of the target, and the last bit is the R/W bit. If the R/W bit is 0, the controller will write data to the target. If it is 1, the controller wants to read data from the target.
+
+For example, a target with the address 0x68 is written to with the byte 0xD0 and read from with the byte 0xD1. These values are the address shifted left by one bit, with the R/W bit added at the end.
+
+![The I2C address byte for a write and a read](images/I2C_AddressByte.png)
+
+## Selecting a Target
+
+Every target on the bus receives the address byte, but only the target whose address matches sends an ACK. The other targets ignore the rest of the transfer until the next START condition.
+
+Chip makers fix the upper bits of the address and provide one to three address pins, called A0, A1 and A2. These pins allow several identical chips to share one bus. For example, an EEPROM of the 24Cxx family has the fixed part 1010 and three address pins, so its address can be anything from 0x50 to 0x57.
+
+## 7-bit and 8-bit Address Notation
+
+Documents write the address in two different ways. Many libraries and tools, such as the Arduino Wire library and the Linux I2C tools, use the 7-bit address, for example 0x68. Some datasheets and the STM32 HAL functions use the 8-bit form, for example 0xD0, which is the 7-bit address shifted left by one bit. Using the wrong form makes the target look as if it is missing, because the controller then sends a different address.
+
+If a datasheet shows two addresses that differ only in the last bit, such as 0xD0 and 0xD1, it uses the 8-bit form. Shifting such an address right by one bit gives the 7-bit address.
+
+## Number of Addresses
+
+Seven bits give 128 addresses, but some of them are reserved for special purposes. This leaves 112 usable addresses, from 0x08 to 0x77. Two devices with the same address cannot work on the same bus. For example, the MPU-6050 and the DS3231 can both be at 0x68, so they clash if they are connected together.
+
+## Writing to a Register
+
+Most I2C devices contain internal registers, and every register has its own number. To write to a register, the controller sends a START condition, followed by the address byte with the R/W bit set to 0, and the target sends an ACK. The controller then sends the register number, and the target sends an ACK. Next, the controller sends the data byte, and the target sends an ACK. The controller ends the transfer with a STOP condition.
+
+Many devices move to the next register automatically after each data byte, so several bytes can be written in one transfer. The datasheet of the device says whether it does this.
+
+## Reading from a Register
+
+A device has many registers, so the controller must first tell it which register to read. This is done with a write. The controller sends a START condition, the address byte with the R/W bit set to 0, and the register number, and the target acknowledges both bytes.
+
+The controller now has to change the direction of the transfer from write to read. For this it sends a repeated START condition, written Sr, instead of a STOP condition followed by a new START condition. A repeated START works like a normal START, but the bus is never released, so no other controller can take it between the two parts.
+
+After the repeated START, the controller sends the address byte again, this time with the R/W bit set to 1, and the target sends an ACK. The target then sends the data bytes. The controller sends an ACK after every byte except the last one. After the last byte it sends a NACK and then creates a STOP condition.
+
+The diagram below shows both transfers for a target at the address 0x68. In the first one, the controller writes the value 0x01 into register 0x6B. In the second one, it reads two bytes starting from register 0x3B. The blue boxes are sent by the controller and the orange boxes are sent by the target.
+
+![Register write and register read](images/I2C_Transactions.png)
+
+## NACK After the Last Byte
+
+If the controller sent an ACK after the last byte, the target would start sending another byte and might hold SDA LOW. The controller could then not create a STOP condition. The NACK tells the target to stop sending and to release the SDA line.
+
+## Time for a Register Read
+
+Every byte needs nine clock pulses. Reading two bytes from a register puts five bytes on the bus: the address with the write bit, the register number, the address with the read bit and the two data bytes. This takes 5 x 9 = 45 clock pulses, not counting the START, repeated START and STOP conditions. At 100 kHz this is about 0.45 ms, and at 400 kHz it is about 0.11 ms.
