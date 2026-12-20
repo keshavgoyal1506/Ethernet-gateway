@@ -4,7 +4,7 @@ To be included by both the channel implementation code and superloop/RTOS task c
 Example code for channel implementation
 ```c
 #define UART_MSG_SIZE 64
-#include "stm32f4xx_hal_uart.h"
+#include "main.h"
 #include "chn_driver.h"
 
 extern UART_HandleTypeDef huart2;
