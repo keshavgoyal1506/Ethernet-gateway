@@ -103,17 +103,16 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  if (HAL_GetTick() - last_ms >= 1000)
-	  {
-	      last_ms = HAL_GetTick();
-	      struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, 5, PBUF_RAM);
-	      if (p != NULL)
-	      {
-	          memcpy(p->payload, "hello", 5);
-	          udp_sendto(udp, p, &pi, 50001);
-	          pbuf_free(p);
-	      }
-	  }
+    MX_LWIP_Process();
+	if (HAL_GetTick() - last_ms >= 1000) {
+	    last_ms = HAL_GetTick();
+	    struct pbuf *p = pbuf_alloc(PBUF_TRANSPORT, 5, PBUF_RAM);
+	    if (p != NULL) {
+            memcpy(p->payload, "hello", 5);
+            udp_sendto(udp, p, &pi, 50001);
+            pbuf_free(p);
+        }
+    }
   }
   /* USER CODE END 3 */
 }
