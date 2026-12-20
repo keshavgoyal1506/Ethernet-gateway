@@ -147,7 +147,6 @@ After the repeated START, the controller sends the address byte again, this time
 
 The diagram below shows both transfers for a target at the address 0x68. In the first one, the controller writes the value 0x01 into register 0x6B. In the second one, it reads two bytes starting from register 0x3B. The blue boxes are sent by the controller and the orange boxes are sent by the target.
 
-![Register write and register read](images/I2C_Transactions.png)
 
 ## NACK After the Last Byte
 
