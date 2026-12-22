@@ -155,3 +155,51 @@ If the controller sent an ACK after the last byte, the target would start sendin
 ## Time for a Register Read
 
 Every byte needs nine clock pulses. Reading two bytes from a register puts five bytes on the bus: the address with the write bit, the register number, the address with the read bit and the two data bytes. This takes 5 x 9 = 45 clock pulses, not counting the START, repeated START and STOP conditions. At 100 kHz this is about 0.45 ms, and at 400 kHz it is about 0.11 ms.
+
+## Speed Modes in Detail
+
+The speed modes differ in more than the clock speed. Each mode also sets a limit for the capacitance of the bus, for the time the lines may take to rise from LOW to HIGH, and for the current that the devices must be able to sink.
+
+| Mode | Maximum speed | Maximum bus capacitance | Maximum rise time | Sink current |
+|---|---|---|---|---|
+| Standard | 100 kbit/s | 400 pF | 1000 ns | 3 mA |
+| Fast | 400 kbit/s | 400 pF | 300 ns | 3 mA |
+| Fast-mode Plus | 1 Mbit/s | 550 pF | 120 ns | 20 mA |
+
+High-speed mode reaches 3.4 Mbit/s. It starts with a special entry sequence, it limits the bus capacitance to 100 pF at the full speed, and it uses a current-source pull-up. Ultra-fast mode reaches 5 Mbit/s, but it works differently from the other modes. It uses push-pull drivers instead of pull-up resistors, and it can only send data from the controller to the target.
+
+## Choosing the Speed
+
+The values in the table are maximum values. The real data rate is lower, because every transfer also contains START and STOP conditions, address bytes and ACK bits, and a target may stretch the clock. The controller sets the clock, but every device on the bus must support that speed, so the bus is run at the speed of the slowest device. Fast-mode Plus devices also work in Fast mode, but High-speed and Ultra-fast mode need special support in the devices and in the controller.
+
+## Why the Rise Time Limit Becomes Shorter
+
+When the clock becomes faster, its period becomes shorter, so the line has less time to rise. This is why the maximum rise time falls from 1000 ns in Standard mode to 300 ns in Fast mode and 120 ns in Fast-mode Plus. How fast a line rises depends on the pull-up resistor and on the capacitance of the bus.
+
+## Bus Capacitance
+
+Every part that is connected to a line adds capacitance, and the total is called the bus capacitance (Cb). Each device pin adds up to about 10 pF, PCB traces and connectors add a few pF each, and cables add tens of pF per metre, so long cables use up a large part of the allowed capacitance. The limit is 400 pF for Standard and Fast mode and 550 pF for Fast-mode Plus. This limit is the main reason why a real bus cannot carry all 112 usable addresses.
+
+## Largest Pull-up Resistor
+
+When a device releases a line, the pull-up resistor has to charge the bus capacitance, so the voltage rises slowly and does not jump to HIGH. The standard measures the rise time (tr) from 30% to 70% of the supply voltage VDD. It is calculated as `tr = 0.8473 x Rp x Cb`, so a larger resistor gives a longer rise time. Every mode has a maximum rise time, which gives the largest allowed resistor: `Rp(max) = tr(max) / (0.8473 x Cb)`.
+
+## Smallest Pull-up Resistor
+
+When a device pulls the line LOW, it must sink the current that flows through the pull-up resistor and still bring the line down to a valid LOW level of at most 0.4 V. A device can sink 3 mA in Standard and Fast mode and 20 mA in Fast-mode Plus. The smallest allowed resistor is therefore `Rp(min) = (VDD - 0.4 V) / IOL`, where IOL is the sink current.
+
+## Example
+
+Take a 3.3 V bus in Fast mode with a bus capacitance of 100 pF. The largest resistor is 300 ns / (0.8473 x 100 pF) = 3.54 kΩ, and the smallest is (3.3 V - 0.4 V) / 3 mA = 0.97 kΩ. Every value between these two limits works, and 2.2 kΩ is a common choice. If the same bus is used in Standard mode with the maximum capacitance of 400 pF, the largest resistor becomes 1000 ns / (0.8473 x 400 pF) = 2.95 kΩ, so 2.2 kΩ still fits.
+
+The picture shows the effect on the 100 pF bus. With 2.2 kΩ the line rises in 186 ns, but with 4.7 kΩ it needs 398 ns, which is too slow for Fast mode. As a rule of thumb for 3.3 V, 4.7 kΩ suits 100 kHz on a short bus, 2.2 kΩ suits 400 kHz and about 1 kΩ suits 1 MHz. The chosen value should always be checked with the formulas or with an oscilloscope.
+
+![Rise time and usable range of the pull-up resistor](images/I2C_Frame_format.png)
+
+## Effect of the Resistor Value
+
+A smaller resistor gives faster edges and better protection against noise, but it uses more power, because current flows through it whenever the line is LOW. For example, 3.3 V across 2.2 kΩ gives 1.5 mA. It is also harder for a device to pull the line down to a clean LOW. A larger resistor uses less power and is easier for the devices, but the edges become slower and the line is more sensitive to noise.
+
+## Pull-ups on Several Modules
+
+Many modules carry their own pull-up resistors. When several of these modules are connected to one bus, their resistors are in parallel, so the total resistance becomes smaller. For example, five modules with 10 kΩ each give 2 kΩ in total. This may be acceptable, or it may be too small. A clean design has only one pair of pull-ups for the whole bus.
