@@ -203,3 +203,85 @@ A smaller resistor gives faster edges and better protection against noise, but i
 ## Pull-ups on Several Modules
 
 Many modules carry their own pull-up resistors. When several of these modules are connected to one bus, their resistors are in parallel, so the total resistance becomes smaller. For example, five modules with 10 kΩ each give 2 kΩ in total. This may be acceptable, or it may be too small. A clean design has only one pair of pull-ups for the whole bus.
+
+
+## Timing Parameters
+
+The I2C specification defines minimum times so that every device can recognise a START condition, a STOP condition and each data bit reliably. A setup time is the time for which a signal must be stable before a clock edge, and a hold time is the time for which it must stay stable after a clock edge. The table lists the main parameters for Standard mode, Fast mode and Fast-mode Plus. All values are minimum values, except the rise and fall times, which are maximum values.
+
+![Timing parameters around START, one data bit and STOP](images/I2C_Timing.png)
+
+| Parameter | Meaning | Standard | Fast | Fast-mode Plus |
+|---|---|---|---|---|
+| tHD;STA | Hold time of the START condition, until SCL falls | 4.0 µs | 0.6 µs | 0.26 µs |
+| tLOW | Low period of SCL | 4.7 µs | 1.3 µs | 0.5 µs |
+| tHIGH | High period of SCL | 4.0 µs | 0.6 µs | 0.26 µs |
+| tSU;STA | Setup time of a repeated START condition | 4.7 µs | 0.6 µs | 0.26 µs |
+| tHD;DAT | Hold time of SDA after SCL falls | 0 | 0 | 0 |
+| tSU;DAT | Setup time of SDA before SCL rises | 250 ns | 100 ns | 50 ns |
+| tSU;STO | Setup time of the STOP condition | 4.0 µs | 0.6 µs | 0.26 µs |
+| tBUF | Bus free time between a STOP and the next START | 4.7 µs | 1.3 µs | 0.5 µs |
+| tr, tf (maximum) | Rise time and fall time | 1000 ns, 300 ns | 300 ns, 300 ns | 120 ns, 120 ns |
+
+The low period, the high period and the two edges together make up the clock period. At 400 kHz the period is 2.5 µs. The low period of 1.3 µs and the high period of 0.6 µs use 1.9 µs, so only 0.6 µs remain for the rising edge and the falling edge. This is the reason for the limit of 300 ns for each edge in Fast mode.
+
+Devices for Fast mode and the faster modes have an input filter that removes spikes of up to 50 ns, and their inputs are Schmitt triggers, which prevent several transitions on a slow edge. A target must also keep SDA valid long enough around the falling edge of SCL, and devices usually provide an internal hold time of a few hundred nanoseconds for this purpose.
+
+If the timing registers of the microcontroller are not set correctly, setup and hold times are violated and devices miss bits, even though the clock frequency looks correct. A logic analyser can show timing only with the resolution of its sampling period. At a sampling rate of 4 MHz one sample lasts 250 ns, so setup and hold times of this size or smaller must be measured with a scope.
+
+## Voltage Levels
+
+The I2C specification gives the voltage levels as a fraction of the supply voltage VDD of each device. An input reads LOW when the voltage is below 0.3 × VDD and HIGH when it is above 0.7 × VDD. The output of a device must pull the line down to 0.4 V or less at the rated sink current. The gap between the output level and the input threshold is the noise margin.
+
+For a device that is supplied with 3.3 V, the input is LOW below 0.99 V and HIGH above 2.31 V. For a device that is supplied with 5 V, the input is HIGH only above 3.5 V. A HIGH level of 3.3 V is therefore not enough for such a device, unless its datasheet specifies a lower input threshold.
+
+## Level Shifting
+
+Devices on one bus can use different supply voltages, for example a 3.3 V microcontroller with a 5 V sensor, or a 1.8 V device with a 3.3 V device. Because the lines are open-drain, a level shifter for I2C is simple, but it must work in both directions. A push-pull level shifter with a fixed direction, such as the 74LVC245, cannot be used, because the direction of the data on SDA changes during a transfer.
+
+![Level shifter with one N-MOSFET for each line](images/I2C_LevelShifter.png)
+
+The classic circuit uses one N-channel MOSFET for each line, for example a BSS138. The gate is connected to the low-voltage supply, the source to the low-voltage side of the line and the drain to the high-voltage side. Each side has its own pull-up resistor to its own supply voltage. The circuit has three states. When both sides are idle, each pull-up resistor gives its own HIGH level and the MOSFET is off. When a device on the low-voltage side pulls the line LOW, the gate-source voltage rises, the MOSFET turns on and the high-voltage side is pulled LOW too. When a device on the high-voltage side pulls the line LOW, the body diode of the MOSFET first pulls the low-voltage side down, then the gate-source voltage rises, the MOSFET turns on and both sides are LOW.
+
+Ready-made devices are also available, for example the PCA9306, which is a dual bidirectional I2C level shifter, and the TXS0102, which changes its direction automatically. A level shifter can be avoided if the 5 V device accepts a 3.3 V HIGH level. In this case a pull-up resistor to 3.3 V on the whole bus is enough, but the limits in the datasheet must be checked first.
+
+## Bus Recovery
+
+A bus can get stuck when the microcontroller is reset, or a disturbance occurs, while a target is in the middle of sending a byte. The target keeps waiting for the clock pulses that finish the byte and holds SDA LOW, so the bus looks busy and the controller cannot create a START condition. Resetting the I2C peripheral of the controller does not help, because the line is held by the target.
+
+![Bus recovery with clock pulses](images/I2C_BusRecovery.png)
+
+The bus recovery routine gives the target the clock pulses that it is waiting for. It has five steps.
+
+1. Switch the SCL and SDA pins from the I2C peripheral to GPIO outputs in open-drain mode.
+2. Release SCL and check that it is HIGH. If SCL stays LOW, the cause is a hardware fault or a target that stretches the clock, and clock pulses cannot help.
+3. Toggle SCL up to nine times, because one byte and its ACK bit need nine clock pulses. Read SDA after each pulse and stop as soon as SDA is HIGH.
+4. Generate a STOP condition. Pull SDA LOW while SCL is LOW, release SCL, and then release SDA.
+5. Switch the pins back to the I2C peripheral and initialise it again, including the clearing of its error flags.
+
+The routine belongs in the error path of the driver, so that after a failed transfer or a timeout it runs before the next attempt. If the target has a reset pin, connecting this pin to a GPIO of the microcontroller allows the driver to reset the target directly. A target that follows the SMBus rules also resets its interface when SCL stays LOW for more than about 35 ms.
+
+## Address Clashes and Multiplexers
+
+Two devices on one bus must not have the same address. If a design needs several identical sensors, for example three sensors that are fixed at the address 0x68, there are several solutions. The table lists them from the simplest to the most flexible.
+
+| Solution | How it works | Limit |
+|---|---|---|
+| Address pins | Pins such as A0, A1 and A2 are connected to GND or VDD to select the address | Only a few addresses are possible for one chip |
+| Part variant | Some parts exist in versions with different addresses | The right versions must be available |
+| Software address | Some chips allow the address to be set by a register or by an enable pin at start-up | More firmware and a fixed sequence at start-up |
+| I2C multiplexer | A chip such as the TCA9548A connects one of eight downstream buses at a time | An extra chip, and the channel must be selected |
+| Second I2C bus | Another I2C peripheral of the microcontroller is used | More pins are needed |
+| Address translator | A chip such as the LTC4316 changes the addresses on one bus segment | An extra chip |
+
+![I2C multiplexer for identical sensors](images/I2C_Multiplexer.png)
+
+The TCA9548A has its own address between 0x70 and 0x77 and a control register of one byte. Each bit of this register switches one of the eight channels on. More than one channel can be on at the same time, but identical addresses clash again if the sensors are on channels that are on together. With eight multiplexers on one bus, 64 channels are possible. Every channel is a separate bus segment, so the multiplexer also divides the bus capacitance, and a channel can even run at a different voltage if suitable parts are used. A typical firmware error is to forget to select the channel before the communication with a sensor, or to leave a wrong channel selected after an error.
+
+## Bus Voltage and Address in the Project
+
+In the test of this project, the MAX30102 module was powered from the 5 V pin of the board, and the 1V8 and 3V3 solder pads of the module were left open. The pull-up resistors of the Discovery board on PB6 and PB9 pulled SDA and SCL up, and the bus ran at 100 kHz with zero errors. The lines can only be pulled up to the supply voltage that the pull-up resistors are connected to, so the voltage of the bus is decided by the place where the pull-ups are connected. If a module with its own pull-up resistors is added later, it must be checked to which voltage these resistors are connected.
+
+The MAX30102 has the fixed address 0x57 and no address pins, so it cannot clash with another device as long as no second device uses 0x57. A second sensor with a different address can be connected to the same two wires without a multiplexer. Only a second MAX30102 would need one of the solutions from the table.
+
+The logic analyser capture of the project was recorded at a sampling rate of 4 MHz while the bus ran at 100 kHz, so each clock period contains 40 samples. This is enough to decode the START condition, the addresses and the ACK bits. It is not enough to measure setup and hold times, because one sample lasts 250 ns.
